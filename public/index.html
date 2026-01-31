@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Confessions Local</title>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      background:#0f0f0f;
+      color:#ddd;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      margin:0;
+      padding:16px;
+    }
+
+    h1 {
+      text-align:center;
+      color:#fff;
+      font-size:22px;
+      margin-bottom:20px;
+    }
+
+    .form {
+      max-width:600px;
+      margin:0 auto 24px;
+    }
+
+    textarea {
+      width:100%;
+      min-height:110px;
+      background:#1a1a1a;
+      color:#eee;
+      border:1px solid #333;
+      border-radius:8px;
+      padding:12px;
+      font-size:15px;
+      resize:vertical;
+    }
+
+    button {
+      background:#2e7d32;
+      color:white;
+      border:none;
+      padding:12px;
+      border-radius:8px;
+      cursor:pointer;
+      font-size:15px;
+      margin-top:10px;
+      width:100%;
+    }
+
+    button:hover {
+      background:#388e3c;
+    }
+
+    #feed {
+      max-width:800px;
+      margin:0 auto;
+    }
+
+    .conf {
+      background:#1e1e1e;
+      padding:14px;
+      margin:16px 0;
+      border-radius:10px;
+      border:1px solid #333;
+    }
+
+    .date {
+      color:#888;
+      font-size:12px;
+      margin-bottom:8px;
+    }
+
+    .text {
+      white-space: pre-wrap;
+      line-height:1.5;
+      font-size:15px;
+    }
+
+    .comments {
+      margin-top:12px;
+      padding-left:12px;
+      border-left:3px solid #444;
+    }
+
+    .comment {
+      color:#bbb;
+      margin:10px 0;
+      font-size:14px;
+    }
+
+    .cform {
+      margin-top:12px;
+      display:flex;
+      flex-direction:column;
+      gap:8px;
+    }
+
+    .cform textarea {
+      width:100%;
+      height:60px;
+      background:#222;
+      color:#eee;
+      border:1px solid #444;
+      border-radius:6px;
+      padding:10px;
+      font-size:14px;
+    }
+
+    .cform button {
+      width:100%;
+      font-size:14px;
+    }
+
+    @media (max-width: 480px) {
+      body {
+        padding:12px;
+      }
+
+      h1 {
+        font-size:20px;
+      }
+
+      .text {
+        font-size:14px;
+      }
+
+      .comment {
+        font-size:13px;
+      }
+
+      textarea {
+        font-size:14px;
+      }
+
+      button {
+        font-size:14px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+  <h1>Confessions</h1>
+
+  <div class="form">
+    <textarea id="txt" placeholder="Seu desabafo anônimo..."></textarea>
+    <button onclick="postConf()">Postar</button>
+  </div>
+
+  <div id="feed"></div>
+
+  <script>
+    const API = '/api';
+
+    async function fetchConfessions() {
+      try {
+        const r = await fetch(API + '/confessions');
+        return await r.json();
+      } catch (e) {
+        console.error(e);
+        return [];
+      }
+    }
+
+    async function postConf() {
+      const text = document.getElementById('txt').value.trim();
+      if (!text) return alert('Escreva algo...');
+
+      try {
+        await fetch(API + '/confessions', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ text })
+        });
+
+        document.getElementById('txt').value = '';
+        loadFeed();
+      } catch (e) {
+        alert('Erro ao postar');
+      }
+    }
+
+    async function postComment(id) {
+      const ta = document.getElementById('c-' + id);
+      const text = ta.value.trim();
+      if (!text) return alert('Escreva algo...');
+
+      try {
+        await fetch(API + '/comments', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ confessionId: id, text })
+        });
+
+        ta.value = '';
+        loadFeed();
+      } catch (e) {
+        alert('Erro ao comentar');
+      }
+    }
+
+    async function loadFeed() {
+      const confessions = await fetchConfessions();
+      const feed = document.getElementById('feed');
+      feed.innerHTML = '';
+
+      if (confessions.length === 0) {
+        feed.innerHTML = '<p style="text-align:center; color:#777">Nenhuma confissão ainda...</p>';
+        return;
+      }
+
+      confessions.forEach(c => {
+        const date = new Date(c.created_at).toLocaleString('pt-BR');
+        const div = document.createElement('div');
+        div.className = 'conf';
+
+        div.innerHTML = `
+          <div class="date">${date}</div>
+          <div class="text">${escapeHtml(c.text)}</div>
+
+          <div class="comments">
+            ${c.comments.map(cm => `
+              <div class="comment">
+                <small>${new Date(cm.created_at).toLocaleTimeString('pt-BR')}</small><br>
+                ${escapeHtml(cm.text)}
+              </div>
+            `).join('')}
+          </div>
+
+          <div class="cform">
+            <textarea id="c-${c.id}" placeholder="Comentar anonimamente..."></textarea>
+            <button onclick="postComment(${c.id})">Enviar</button>
+          </div>
+        `;
+
+        feed.appendChild(div);
+      });
+    }
+
+    function escapeHtml(text) {
+      const map = {
+        '&':'&amp;',
+        '<':'&lt;',
+        '>':'&gt;',
+        '"':'&quot;',
+        "'":'&#39;'
+      };
+      return text.replace(/[&<>"']/g, m => map[m]);
+    }
+
+    loadFeed();
+  </script>
+
+</body>
+</html>
